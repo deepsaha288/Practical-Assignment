@@ -4,29 +4,187 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="./style.css" type="text/css" />
-    <title>Home Page</title>
+    <title>MERN CRUD App</title>
 </head>
 <body>
-    <h1>Hi student, Welcome to XYZ University!</h1>
-    <p>You can sign up to the platform to access all important notes & lectures.</p>
+    <main class="container">
+        <h1>User Management (MongoDB CRUD)</h1>
 
-    <form action="/addUser" method="POST" target="_blank" id="signupForm">
-        <div class="field">
-            <label for="email">Email: </label>
-            <input type="text" placeholder="jane@email.com" name="email">
-        </div>
-        <div class="field">    
-        <label for="username">Username: </label>
-            <input type="text" placeholder="Jane Doe" name="username">
-        </div>
-        <div class="field">
-            <label for="password">Password: </label>
-            <input type="password" placeholder="password" name="password">
-        </div>
-        
-        <button id="formBtn">Create Account</button>
-        
-    </form>
+        <form id="userForm">
+            <div class="field">
+                <label for="username">Username</label>
+                <input id="username" name="username" type="text" placeholder="Jane Doe" required>
+            </div>
+            <div class="field">
+                <label for="email">Email</label>
+                <input id="email" name="email" type="email" placeholder="jane@email.com" required>
+            </div>
+            <div class="field">
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" placeholder="password" required>
+            </div>
+
+            <div class="actions">
+                <button type="submit" id="submitBtn">Create User</button>
+                <button type="button" id="cancelEditBtn" class="secondary hidden">Cancel Edit</button>
+            </div>
+        </form>
+
+        <p id="status"></p>
+
+        <h2>Users</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Username</th>
+                    <th>Email</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="userTableBody"></tbody>
+        </table>
+    </main>
+
+    <script>
+        const form = document.getElementById("userForm");
+        const statusText = document.getElementById("status");
+        const tableBody = document.getElementById("userTableBody");
+        const submitBtn = document.getElementById("submitBtn");
+        const cancelEditBtn = document.getElementById("cancelEditBtn");
+        let editingUserId = null;
+
+        function showStatus(message, isError = false) {
+            statusText.textContent = message;
+            statusText.className = isError ? "error" : "success";
+        }
+
+        function resetForm() {
+            form.reset();
+            editingUserId = null;
+            submitBtn.textContent = "Create User";
+            cancelEditBtn.classList.add("hidden");
+        }
+
+        async function fetchUsers() {
+            const response = await fetch("/api/users");
+            const users = await response.json();
+
+            tableBody.innerHTML = "";
+            users.forEach((user) => {
+                const row = document.createElement("tr");
+                row.innerHTML = `
+                    <td>${user.username}</td>
+                    <td>${user.email}</td>
+                    <td>
+                        <button data-id="${user._id}" data-action="edit" class="small">Edit</button>
+                        <button data-id="${user._id}" data-action="delete" class="small danger">Delete</button>
+                    </td>
+                `;
+                tableBody.appendChild(row);
+            });
+        }
+
+        async function createUser(payload) {
+            const response = await fetch("/api/users", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                const err = await response.json();
+                throw new Error(err.message || "Failed to create user");
+            }
+        }
+
+        async function updateUser(id, payload) {
+            const response = await fetch(`/api/users/${id}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                const err = await response.json();
+                throw new Error(err.message || "Failed to update user");
+            }
+        }
+
+        async function deleteUser(id) {
+            const response = await fetch(`/api/users/${id}`, { method: "DELETE" });
+            if (!response.ok) {
+                const err = await response.json();
+                throw new Error(err.message || "Failed to delete user");
+            }
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            const payload = {
+                username: form.username.value,
+                email: form.email.value,
+                password: form.password.value
+            };
+
+            try {
+                if (editingUserId) {
+                    await updateUser(editingUserId, payload);
+                    showStatus("User updated successfully");
+                } else {
+                    await createUser(payload);
+                    showStatus("User created successfully");
+                }
+
+                resetForm();
+                await fetchUsers();
+            } catch (error) {
+                showStatus(error.message, true);
+            }
+        });
+
+        cancelEditBtn.addEventListener("click", () => {
+            resetForm();
+            showStatus("Edit cancelled");
+        });
+
+        tableBody.addEventListener("click", async (event) => {
+            const action = event.target.getAttribute("data-action");
+            const id = event.target.getAttribute("data-id");
+            if (!action || !id) {
+                return;
+            }
+
+            if (action === "delete") {
+                try {
+                    await deleteUser(id);
+                    showStatus("User deleted successfully");
+                    await fetchUsers();
+                } catch (error) {
+                    showStatus(error.message, true);
+                }
+            }
+
+            if (action === "edit") {
+                const response = await fetch(`/api/users/${id}`);
+                if (!response.ok) {
+                    showStatus("User not found", true);
+                    return;
+                }
+
+                const user = await response.json();
+                form.username.value = user.username || "";
+                form.email.value = user.email || "";
+                form.password.value = user.password || "";
+                editingUserId = id;
+                submitBtn.textContent = "Update User";
+                cancelEditBtn.classList.remove("hidden");
+                showStatus("Editing user");
+            }
+        });
+
+        fetchUsers().catch(() => showStatus("Unable to load users", true));
+    </script>
 </body>
 
 </html>
